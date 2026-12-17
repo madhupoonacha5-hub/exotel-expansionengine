@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>CS Expansion Engine Simulator (Exotel scenario)</title>
+<meta name="claude:search" content="Interactive simulator for a customer success expansion engine: whitespace scoring for cross-selling contact center and voice AI into CPaaS accounts, an account health score with early-warning flags, and a pilot versus control revenue readout. Uses synthetic data. Resembles a revenue operations or customer success planning dashboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f8fa;--card:#fff;--tx:#1b2430;--mu:#5a6877;--ac:#1f8f9a;--nv:#1f3f6e;--bd:#d6dee5;--g:#2e9e5b;--a:#e0a100;--r:#d64545;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1720;--card:#18222e;--tx:#e6edf3;--mu:#9aa9b8;--ac:#4fc3cf;--nv:#8fb4ee;--bd:#2c3a49}}
+:root[data-theme="dark"]{--bg:#0f1720;--card:#18222e;--tx:#e6edf3;--mu:#9aa9b8;--ac:#4fc3cf;--nv:#8fb4ee;--bd:#2c3a49}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,sans-serif}
+.w{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0;color:var(--nv)}.sub{color:var(--mu);font-size:12px;margin:2px 0 12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.ctl label{font-size:12px;color:var(--mu);display:block}.ctl b{color:var(--tx)}
+input[type=range]{width:100%}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left;font-size:13px}th{color:var(--mu);font-weight:600}
+.pill{padding:1px 8px;border-radius:9px;color:#fff;font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.k{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}.k b{display:block;font-size:20px;color:var(--nv)}.k span{font-size:11px;color:var(--mu)}
+.bar{height:14px;border-radius:7px;background:var(--ac);min-width:2px}.note{font-size:12px;color:var(--mu)}
+</style></head><body><div class="w">
+<h1>CS Expansion Engine Simulator</h1>
+<div class="sub">Illustrative scenario for a CPaaS-led vendor adding contact-center and voice-AI products. All data below is synthetic and for demonstration only.</div>
+<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<button id="pp" onclick="toggleAuto()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer;font:inherit">Pause</button>
+<button onclick="startAuto()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer;font:inherit">Restart demo</button>
+<select id="sp" onchange="run.speed=+this.value" style="padding:6px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)"><option value="0.7">Slower</option><option value="1" selected>Normal</option><option value="1.6">Faster</option></select>
+<div id="nar" style="flex:1;min-width:220px;font-size:13px"></div>
+<div style="width:100%;height:4px;background:var(--bd);border-radius:2px"><div id="pg" style="height:4px;width:0;background:var(--ac);border-radius:2px;transition:width .4s"></div></div></div>
+<div class="tabs" id="tabs"></div>
+<div id="v"></div>
+</div>
+<script>
+var seed=7;function rnd(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}
+var inds=["BFSI","E-commerce","Logistics","Healthcare"],acc=[];
+for(var i=0;i<24;i++){var ind=inds[Math.floor(rnd()*4)];acc.push({n:"Account "+(i+1<10?"0":"")+(i+1),ind:ind,arr:Math.round(8+rnd()*70),skus:rnd()<.55?1:2,vol:Math.round(20+rnd()*80),ivr:Math.round(10+rnd()*90),seats:Math.round(rnd()*100),use:Math.round(30+rnd()*70),sup:Math.round(rnd()*80),sen:Math.round(25+rnd()*75),tr:Math.round(25+rnd()*75),ren:Math.round(40+rnd()*330)})}
+var S={w1:35,w2:30,w3:20,w4:15,hu:30,hs:25,hn:25,ht:20,N:25,cv:35,up:12,cc:8,book:120,thr:70};
+var tabs=[["ws","1. Whitespace & tiers"],["hl","2. Health & early warning"],["pl","3. Pilot vs control"]],cur="ws";
+function sl(k,l,min,max,st,fmt){return '<div><label>'+l+': <b id="o_'+k+'">'+(fmt?fmt(S[k]):S[k])+'</b></label><input type="range" min="'+min+'" max="'+max+'" step="'+(st||1)+'" value="'+S[k]+'" oninput="S.'+k+'=+this.value;upd()"></div>'}
+function fit(a){return{"BFSI":90,"E-commerce":80,"Logistics":65,"Healthcare":50}[a.ind]}
+function wsc(a){var t=S.w1+S.w2+S.w3+S.w4;return Math.round((S.w1*a.vol+S.w2*a.ivr+S.w3*a.seats+S.w4*fit(a))/t)}
+function play(a){return a.ivr>=a.seats?"Voice AI (collections / status bots)":"Contact center (omnichannel console)"}
+function hsc(a){var t=S.hu+S.hs+S.hn+S.ht;return Math.round((S.hu*a.use+S.hs*(100-a.sup)+S.hn*a.sen+S.ht*a.tr)/t)}
+function rag(h){return h>=S.thr?["Green","var(--g)"]:h>=S.thr-20?["Amber","var(--a)"]:["Red","var(--r)"]}
+function tier(a){return a.arr>=50?"Strategic":a.arr>=25?"Growth":"Maintain"}
+function head(){return'<div class="tabs" style="display:none"></div>'}
+function render(){document.getElementById("tabs").innerHTML=tabs.map(function(t){return'<button class="'+(t[0]==cur?"on":"")+'" onclick="stopAuto();cur=\''+t[0]+'\';render()">'+t[1]+'</button>'}).join("");
+var h="";
+if(cur=="ws"){h='<div class="card"><div class="ctl">'+sl("w1","Usage volume weight",0,60)+sl("w2","IVR / manual-workflow weight",0,60)+sl("w3","Agent-seat weight",0,60)+sl("w4","Industry fit weight",0,60)+'</div></div><div class="card sc" id="t"></div><div class="note">Score ranks which single-product accounts to approach first. Tiers use ARR (₹ lakh): Strategic 50+, Growth 25+, else Maintain.</div>'}
+if(cur=="hl"){h='<div class="card"><div class="ctl">'+sl("hu","Usage depth weight",0,60)+sl("hs","Support load weight",0,60)+sl("hn","Sentiment weight",0,60)+sl("ht","Commercial trajectory weight",0,60)+sl("thr","Green threshold",50,90)+'</div></div><div class="kpis card" id="k"></div><div class="card sc" id="t"></div><div class="note">Early warning: an account below green with renewal inside 270 days is flagged for a save plan now, rather than discovered in the renewal call.</div>'}
+if(cur=="pl"){h='<div class="card"><div class="ctl">'+sl("N","Pilot accounts",10,60)+sl("cv","Pilot conversion to paid (%)",5,80)+sl("cc","Control conversion (%)",0,40)+sl("up","Avg expansion ARR per win (₹ lakh)",2,40)+sl("book","Enterprise book ARR (₹ crore)",50,500,10)+'</div></div><div class="kpis card" id="k"></div><div class="card" id="t"></div><div class="note">Control accounts get normal coverage. The gap between the two groups is the effect to credit to the program. Replace these inputs with real baselines before presenting.</div>'}
+document.getElementById("v").innerHTML=h;upd()}
+function upd(){for(var k in S){var o=document.getElementById("o_"+k);if(o)o.textContent=S[k]}
+var t=document.getElementById("t"),k=document.getElementById("k");
+if(cur=="ws"){var r=acc.filter(function(a){return a.skus==1}).map(function(a){return{a:a,s:wsc(a)}}).sort(function(x,y){return y.s-x.s}).slice(0,10);
+t.innerHTML='<table><tr><th>Top targets (single-product)</th><th>Industry</th><th>Tier</th><th>ARR ₹L</th><th>Score</th><th>Suggested play</th></tr>'+r.map(function(x){return'<tr><td>'+x.a.n+'</td><td>'+x.a.ind+'</td><td>'+tier(x.a)+'</td><td>'+x.a.arr+'</td><td><div class="bar" style="width:'+x.s+'%"></div>'+x.s+'</td><td>'+play(x.a)+'</td></tr>'}).join("")+'</table>'}
+if(cur=="hl"){var L=acc.map(function(a){return{a:a,h:hsc(a)}}),at=L.filter(function(x){return x.h<S.thr&&x.a.ren<=270}),arr=at.reduce(function(s,x){return s+x.a.arr},0),tot=acc.reduce(function(s,x){return s+x.arr},0);
+k.innerHTML=[["Accounts flagged now",at.length],["ARR to protect (₹L)",arr],["Share of book at risk",Math.round(arr/tot*100)+"%"],["Green accounts",L.filter(function(x){return x.h>=S.thr}).length]].map(function(z){return'<div class="k"><b>'+z[1]+'</b><span>'+z[0]+'</span></div>'}).join("");
+L.sort(function(x,y){return x.h-y.h});t.innerHTML='<table><tr><th>Account</th><th>Tier</th><th>Health</th><th>Status</th><th>Renewal in</th><th>Action</th></tr>'+L.slice(0,12).map(function(x){var g=rag(x.h),f=x.h<S.thr&&x.a.ren<=270;return'<tr><td>'+x.a.n+'</td><td>'+tier(x.a)+'</td><td>'+x.h+'</td><td><span class="pill" style="background:'+g[1]+'">'+g[0]+'</span></td><td>'+x.a.ren+' d</td><td>'+(f?"Start save plan, exec sponsor":"Monitor")+'</td></tr>'}).join("")+'</table>'}
+if(cur=="pl"){var w=Math.round(S.N*S.cv/100),c=Math.round(S.N*S.cc/100),pa=w*S.up,ca=c*S.up,inc=(pa-ca)/100,nrr=(inc/S.book*100);
+k.innerHTML=[["Pilot wins",w+" of "+S.N],["Control wins",c+" of "+S.N],["Pilot expansion ARR (₹L)",pa],["Incremental vs control (₹L)",pa-ca],["NRR uplift (points)",nrr.toFixed(2)]].map(function(z){return'<div class="k"><b>'+z[1]+'</b><span>'+z[0]+'</span></div>'}).join("");
+var m=Math.max(pa,ca,1);t.innerHTML='<div class="note">Expansion ARR (₹ lakh)</div><div style="margin:6px 0">Pilot<div class="bar" style="width:'+pa/m*100+'%;background:var(--ac)"></div>'+pa+'</div><div>Control<div class="bar" style="width:'+ca/m*100+'%;background:var(--mu)"></div>'+ca+'</div>'}}
+
+var D=JSON.parse(JSON.stringify(S)),run={tok:0,speed:1,paused:false,on:false,stop:false};
+var steps=[
+{tab:"ws",say:"Step 1 of 3: Whitespace. 24 synthetic accounts are scored on likelihood to adopt a second product. Each is ranked with a suggested play.",hold:3500},
+{tab:"ws",set:{w2:60,w1:15},say:"Weighting manual-workflow (IVR) load more heavily pushes voice-bot candidates to the top of the list.",hold:3500},
+{tab:"ws",set:{w2:25,w3:55,w1:20},say:"Now weighting agent seats: contact-center candidates rise instead. The model is tunable per segment.",hold:3500},
+{tab:"hl",say:"Step 2 of 3: Health and early warning. Usage, support load, sentiment and commercial trajectory roll into one score.",hold:3500},
+{tab:"hl",set:{thr:80},say:"Raising the green bar flags more accounts. Anything not green with a renewal inside 270 days gets a save plan now.",hold:3500},
+{tab:"hl",set:{ht:50,hs:10,thr:70},say:"Weighting commercial trajectory over support load changes who is flagged. Weights get tuned against real churn history.",hold:3500},
+{tab:"pl",say:"Step 3 of 3: Pilot versus control. Matched accounts get the program, the control group gets normal coverage.",hold:3000},
+{tab:"pl",set:{N:40,cv:50},say:"A larger pilot with a stronger conversion rate widens the gap to the control group.",hold:3500},
+{tab:"pl",set:{up:20,book:200,cc:12},say:"Expansion ARR per win and book size set the NRR uplift in points. Real baselines would replace these inputs.",hold:4000},
+{tab:"pl",say:"Demo complete. Use the sliders yourself or press Restart demo.",hold:2000,last:true}];
+function nar(t){document.getElementById("nar").textContent=t}
+function wait(ms){return new Promise(function(r){var t0=Date.now();(function f(){if(run.stop)return r();if(run.paused){t0+=100;return setTimeout(f,100)}if((Date.now()-t0)*run.speed>=ms)return r();setTimeout(f,100)})()})}
+function tween(set,ms){return new Promise(function(res){var from={},k;for(k in set)from[k]=S[k];var t0=Date.now();(function f(){if(run.stop)return res();var p=Math.min(1,(Date.now()-t0)*run.speed/ms);for(k in set){S[k]=Math.round(from[k]+(set[k]-from[k])*p);var e=document.querySelector('input[oninput^="S.'+k+'="]');if(e)e.value=S[k]}upd();if(p<1)requestAnimationFrame(f);else res()})()})}
+async function startAuto(){var t=++run.tok;run.stop=false;run.paused=false;run.on=true;document.getElementById("pp").textContent="Pause";
+for(var k in D)S[k]=D[k];
+for(var i=0;i<steps.length;i++){if(t!=run.tok)return;var st=steps[i];if(cur!=st.tab){cur=st.tab;render()}
+document.getElementById("pg").style.width=((i+1)/steps.length*100)+"%";nar(st.say);
+if(st.set)await tween(st.set,1600);if(t!=run.tok)return;await wait(st.hold)}
+run.on=false;document.getElementById("pp").textContent="Replay"}
+function stopAuto(){if(run.on){run.stop=true;run.tok++;run.on=false;document.getElementById("pp").textContent="Replay";nar("Demo stopped. Explore the sliders yourself, or press Replay.")}}
+function toggleAuto(){if(!run.on){startAuto();return}run.paused=!run.paused;document.getElementById("pp").textContent=run.paused?"Resume":"Pause"}
+render();setTimeout(startAuto,900);
+</script></body></html>
